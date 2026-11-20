@@ -1,0 +1,5 @@
+<?php
+// Archivo malicioso disfrazado de PDF para validar Magic Bytes
+echo "hack";
+?>
+

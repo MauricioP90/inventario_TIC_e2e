@@ -1,0 +1,18 @@
+# Dependencias
+node_modules/
+
+# Artefactos de ejecución Playwright y cachés locales
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+.e2e-world-cache.json
+
+# Reporte autogenerado en corridas locales (opcional ignorarlo si prefieres no ensuciar diffs)
+# AUDIT_REPORT.md
+
+# Logs y sistema
+*.log
+npm-debug.log*
+.DS_Store
+.env
