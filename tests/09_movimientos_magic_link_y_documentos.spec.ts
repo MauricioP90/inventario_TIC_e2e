@@ -115,10 +115,7 @@ test.describe('Movimientos — Magic Link Externo, Evidencias y Documentos Ofici
       await incogPage.locator('input[placeholder="Tu nombre completo"]').fill('Receptor Magic Individual');
       await incogPage.locator('app-magic-link-receive input[type="file"]').setInputFiles(FIXTURE_JPG);
       await incogPage.locator('button:has-text("Confirmar Recepción")').click();
-      await expect(incogPage.locator('text=Recepción Confirmada, text=confirmada con éxito').first()).toBeVisible({ timeout: 10000 }).catch(async () => {
-        // Fallback por si el texto de éxito varía levemente: validar que desapareció el botón y se muestra check
-        await expect(incogPage.locator('button:has-text("Confirmar Recepción")')).toBeHidden({ timeout: 10000 });
-      });
+      await expect(incogPage.locator('h2:has-text("¡Recepción Confirmada!")')).toBeVisible({ timeout: 15000 });
 
       // --- MOV-ML-02 (Single-Use): Reutilizar mismo token debe fallar ---
       await incogPage.goto(urlInd, { waitUntil: 'networkidle' });
@@ -132,7 +129,7 @@ test.describe('Movimientos — Magic Link Externo, Evidencias y Documentos Ofici
       await incogPage.locator('input[placeholder="Tu nombre completo"]').fill('Receptor Magic Grupal');
       await incogPage.locator('app-magic-link-receive input[type="file"]').setInputFiles(FIXTURE_PDF);
       await incogPage.locator('button:has-text("Confirmar Recepción")').click();
-      await expect(incogPage.locator('button:has-text("Confirmar Recepción")')).toBeHidden({ timeout: 10000 });
+      await expect(incogPage.locator('h2:has-text("¡Recepción Confirmada!")')).toBeVisible({ timeout: 15000 });
 
       // --- MOV-ML-02 (Seguridad Magic Bytes): Subir PHP disfrazado de .pdf debe rechazarse ---
       await incogPage.goto(urlFake, { waitUntil: 'networkidle' });
@@ -214,14 +211,14 @@ test.describe('Movimientos — Magic Link Externo, Evidencias y Documentos Ofici
       await incogPage.locator('button:has-text("Rechazar")').click();
       await incogPage.locator('app-magic-link-receive textarea').fill('Equipo no corresponde a guía [MOV-ML-03]');
       await incogPage.locator('button:has-text("Enviar Novedad")').click();
-      await expect(incogPage.locator('button:has-text("Enviar Novedad")')).toBeHidden({ timeout: 10000 });
+      await expect(incogPage.locator('h2:has-text("Envío Rechazado")')).toBeVisible({ timeout: 15000 });
 
       // Rechazar TRASLADO_AREA
       await incogPage.goto(urlArea, { waitUntil: 'networkidle' });
       await incogPage.locator('button:has-text("Rechazar")').click();
       await incogPage.locator('app-magic-link-receive textarea').fill('Área incorrecta [MOV-ML-03]');
       await incogPage.locator('button:has-text("Enviar Novedad")').click();
-      await expect(incogPage.locator('button:has-text("Enviar Novedad")')).toBeHidden({ timeout: 10000 });
+      await expect(incogPage.locator('h2:has-text("Envío Rechazado")')).toBeVisible({ timeout: 15000 });
     } finally {
       await incogContext.close();
     }
@@ -270,7 +267,7 @@ test.describe('Movimientos — Magic Link Externo, Evidencias y Documentos Ofici
       await incogPage.goto(magicUrl, { waitUntil: 'networkidle' });
       await incogPage.locator('input[placeholder="Tu nombre completo"]').fill('Receptor Sin Acta');
       await incogPage.locator('button:has-text("Confirmar Recepción")').click();
-      await expect(incogPage.locator('button:has-text("Confirmar Recepción")')).toBeHidden({ timeout: 10000 });
+      await expect(incogPage.locator('h2:has-text("¡Recepción Confirmada!")')).toBeVisible({ timeout: 15000 });
     } finally {
       await incogContext.close();
     }

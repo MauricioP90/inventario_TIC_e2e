@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+  openCreateMovementForm,
   loginAndCaptureApi,
   attachZeroToleranceGuard,
   ensureE2EWorld,
@@ -14,7 +15,8 @@ test.describe('Movimientos — Reglas Negativas, Concurrencia, Integridad y RBAC
   let world: E2EWorld;
 
   test.beforeEach(async ({ page }) => {
-    api = await loginAndCaptureApi(page, '/movements');
+    api = await loginAndCaptureApi(page, '/movements?new=1');
+    await openCreateMovementForm(page);
     world = await ensureE2EWorld(api);
   });
 

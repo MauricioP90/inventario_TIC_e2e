@@ -127,5 +127,110 @@ test.describe('Telemetría GPS, Geocercas Haversine y Anti-Sabotaje (/telemetry 
 
     guard.assertClean();
   });
+
+  test('TEL-05: Bandeja de Controversias con Paginación, Resolución Manual, Histórico y Auto-Normalización CONFORME', async ({ page }) => {
+    const guard = attachZeroToleranceGuard(page);
+
+    await api.put(`/activos/types/${world.tipoSim.id}`, {
+      admiteTelemetria: true,
+      admiteSim: true,
+      estado: 'ACTIVO',
+    });
+
+    // 1. Activo A con controversia fuera de geocerca para gestionar manualmente desde UI
+    const activoManual = await createActivoApi(api, {
+      tipoActivoId: world.tipoSim.id,
+      locationId: world.bodegaA.id,
+      responsibleId: world.respBodegaA.id,
+      areaId: world.areaA.id,
+    });
+
+    const hbOutA = await api.post('/telemetry/heartbeat', {
+      placa: activoManual.placa,
+      latitud: 4.14200,
+      longitud: -73.62660,
+      ipAddress: '190.14.22.55',
+      isMock: false,
+    });
+    expect(hbOutA.ok).toBeTruthy();
+    expect(hbOutA.data.status).toBe('CONTROVERSIA_UBICACION');
+
+    // 2. Activo B con controversia que luego se auto-normaliza al recibir un latido CONFORME
+    const activoAuto = await createActivoApi(api, {
+      tipoActivoId: world.tipoSim.id,
+      locationId: world.bodegaA.id,
+      responsibleId: world.respBodegaA.id,
+      areaId: world.areaA.id,
+    });
+
+    const hbOutB = await api.post('/telemetry/heartbeat', {
+      placa: activoAuto.placa,
+      latitud: 4.14200,
+      longitud: -73.62660,
+      ipAddress: '190.14.22.56',
+      isMock: false,
+    });
+    expect(hbOutB.ok).toBeTruthy();
+    expect(hbOutB.data.status).toBe('CONTROVERSIA_UBICACION');
+
+    const hbBackB = await api.post('/telemetry/heartbeat', {
+      placa: activoAuto.placa,
+      latitud: 4.60975,
+      longitud: -74.08170,
+      ipAddress: '10.10.20.99',
+      isMock: false,
+    });
+    expect(hbBackB.ok).toBeTruthy();
+    expect(hbBackB.data.status).toBe('CONFORME');
+
+    // Verificar vía API que el latido conforme cerró automáticamente la controversia abierta de activoAuto
+    const historyB = await api.get<any[]>(`/telemetry/activos/${activoAuto.id}`);
+    expect(historyB.ok).toBeTruthy();
+    const autoClosedLog = (historyB.data || []).find((l: any) => l.status === 'CONTROVERSIA_UBICACION');
+    expect(autoClosedLog).toBeTruthy();
+    expect(autoClosedLog.resolutionStatus).toBe('RESUELTA');
+    expect(autoClosedLog.resolutionType).toBe('AUTO_NORMALIZADA');
+
+    // 3. UI /catalogs -> #tab-telemetria: validar sub-tabs, filtro, paginación y modal de resolución
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('#tab-telemetria').click();
+
+    const telemetriaTab = page.locator('app-telemetria-tab');
+    await expect(telemetriaTab.locator('#tab-controversies-pending')).toBeVisible({ timeout: 10000 });
+    await expect(telemetriaTab.locator('#tab-controversies-history')).toBeVisible();
+
+    // Validar selector de paginación (5/10/25/50) y contador "Mostrando X a Y de Z controversias"
+    await expect(telemetriaTab.locator('text=/Mostrando \\d+ a \\d+ de \\d+ controversias/')).toBeVisible({ timeout: 8000 });
+    const pageSizeSelect = telemetriaTab.locator('select:has(option[value="25"])');
+    await expect(pageSizeSelect).toBeVisible();
+
+    // Filtrar por placa de activoManual
+    const filterInput = telemetriaTab.locator('input[placeholder="Filtrar placa o sede..."]');
+    await filterInput.fill(activoManual.placa);
+    const targetRow = telemetriaTab.locator('tbody tr').filter({ hasText: activoManual.placa }).first();
+    await expect(targetRow).toBeVisible({ timeout: 8000 });
+
+    // Abrir modal Resolver Controversia y cerrar la alerta
+    await targetRow.locator('button:has-text("✓ Resolver")').click();
+    const resolveModal = page.locator('app-resolve-controversy-modal');
+    const resolveDialogHeading = resolveModal.locator('h3:has-text("Resolver Controversia GPS")');
+    await expect(resolveDialogHeading).toBeVisible({ timeout: 5000 });
+    await expect(resolveModal.locator(`h3:has-text("${activoManual.placa}")`)).toBeVisible();
+
+    await resolveModal.locator('select').selectOption('TRASLADO_REGULARIZADO');
+    await resolveModal.locator('textarea').fill('Regularizado en prueba E2E TEL-05');
+    await resolveModal.locator('#btn-confirm-resolve-controversy').click();
+
+    await expect(resolveDialogHeading).toBeHidden({ timeout: 10000 });
+
+    // Verificar que pasó a sub-tab Resueltas con nota de auditoría
+    await telemetriaTab.locator('#tab-controversies-history').click();
+    await filterInput.fill(activoManual.placa);
+    const historyRow = telemetriaTab.locator('tbody tr').filter({ hasText: activoManual.placa }).first();
+    await expect(historyRow).toBeVisible({ timeout: 8000 });
+    await expect(historyRow).toContainText('Regularizado en prueba E2E TEL-05');
+
+    guard.assertClean();
+  });
 });
 

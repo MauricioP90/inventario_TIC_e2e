@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+  openCreateMovementForm,
   loginAndCaptureApi,
   attachZeroToleranceGuard,
   ensureE2EWorld,
@@ -33,6 +34,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
     const a3 = await createActivoApi(api, { tipoActivoId: world.tipoSim.id, locationId: world.bodegaA.id, responsibleId: world.respBodegaA.id, areaId: world.areaA.id });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('TRASLADO_REGIONAL');
     await addAssetInForm(page, a1.placa);
     await addAssetInForm(page, a2.placa);
@@ -71,6 +73,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
     const a2 = await createActivoApi(api, { tipoActivoId: world.tipoSim.id, locationId: world.bodegaA.id, responsibleId: world.respBodegaA.id, areaId: world.areaA.id });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('ASIGNACION_OFICINA');
     await addAssetInForm(page, a1.placa);
     await addAssetInForm(page, a2.placa);
@@ -98,6 +101,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
     const a2 = await createActivoApi(api, { tipoActivoId: world.tipoSim.id, locationId: world.bodegaA.id, responsibleId: world.respBodegaA.id, areaId: world.areaA.id });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('SALIDA_PRESTAMO');
     await addAssetInForm(page, a1.placa);
     await addAssetInForm(page, a2.placa);
@@ -112,6 +116,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
 
     // Retorno en lote
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('RETORNO_SOPORTE');
     await addAssetInForm(page, a1.placa);
     await addAssetInForm(page, a2.placa);
@@ -139,6 +144,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
     const a2 = await createActivoApi(api, { tipoActivoId: world.tipoSim.id, locationId: world.bodegaA.id, responsibleId: world.respBodegaA.id, areaId: world.areaA.id });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await addAssetInForm(page, a1.placa);
     await addAssetInForm(page, a2.placa);
     await page.locator('app-movement-activo-section select').first().selectOption('ENVIO_PROVEEDOR');
@@ -164,6 +170,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
 
     // Retorno grupal
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await addAssetInForm(page, a1.placa);
     await addAssetInForm(page, a2.placa);
     await page.locator('app-movement-activo-section select').first().selectOption('RETORNO_PROVEEDOR');
@@ -192,6 +199,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
 
     // TRASLADO_AREA grupal
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await addAssetInForm(page, a1.placa);
     await addAssetInForm(page, a2.placa);
     await page.locator('app-movement-activo-section select').first().selectOption('TRASLADO_AREA');
@@ -210,6 +218,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
 
     // BAJA_ACTIVO grupal
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await addAssetInForm(page, a1.placa);
     await addAssetInForm(page, a2.placa);
     await page.locator('app-movement-activo-section select').first().selectOption('BAJA_ACTIVO');
@@ -253,6 +262,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
 
     // En UI agregar 10 e intentar agregar el 11.º
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('TRASLADO_REGIONAL');
     for (let i = 0; i < 10; i++) {
       await addAssetInForm(page, activos11[i].placa);
@@ -295,6 +305,7 @@ test.describe('Activos — Movimientos Grupales / En Lote y Validación de Lími
     const aB1 = await createActivoApi(api, { tipoActivoId: world.tipoSim.id, locationId: world.bodegaB.id, responsibleId: world.respBodegaB.id, areaId: world.areaA.id });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     const section = page.locator('app-movement-activo-section');
 
     // MOV-AG-10: Intentar mezclar sede A y sede B en UI

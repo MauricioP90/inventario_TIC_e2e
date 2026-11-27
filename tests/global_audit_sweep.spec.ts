@@ -120,7 +120,9 @@ test.describe('Escaneo Global y Auditoría Completa E2E (9 Módulos — 0 Tolera
 
   test('4. Auditoría Módulo Movimientos y 3 Soportes (/movements)', async ({ page }) => {
     await ensureLoggedIn(page, '/movements');
-    await expect(page.locator('body')).toContainText(/Registrar Movimiento|Operaciones de Activos/i);
+    await expect(page.locator('body')).toContainText(/Gestión de Envíos y Movimientos/i);
+    await page.locator('#btn-toggle-create-movement').click();
+    await expect(page.locator('app-movement-create-form')).toBeVisible();
     expect(auditFindings).toEqual([]);
   });
 

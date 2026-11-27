@@ -11,25 +11,28 @@ export const FIXTURE_FAKE_PDF = path.join(FIXTURES_DIR, 'falso_disfrazado.pdf');
 
 const NO_APLICA_AREA_ID = '8b8b9c8c-1e2a-43cf-8a27-024848bb0000';
 
-let seqCounter = Math.floor((Date.now() % 80000) + 10000);
+let seqCounter = Math.floor(Math.random() * 900) + 100;
 function nextSeq(): number {
   seqCounter += 1;
   return seqCounter;
 }
 
 export function uniquePlaca(): string {
-  const s = String(nextSeq()).padStart(6, '0').slice(-6);
-  const prefix = String(9900 + (nextSeq() % 99));
-  return `${prefix}-${s}`;
+  const randHead = String(Math.floor(100 + Math.random() * 899));
+  const seqTail = String(nextSeq() % 1000).padStart(3, '0');
+  const prefix = String(9900 + Math.floor(Math.random() * 99));
+  return `${prefix}-${randHead}${seqTail}`;
 }
 
 export function uniqueSerial(tag = 'E2E'): string {
-  return `${tag}-${Date.now().toString().slice(-6)}-${nextSeq()}`;
+  const rand = Math.floor(1000 + Math.random() * 8999);
+  return `${tag}-${Date.now().toString().slice(-6)}-${rand}-${nextSeq()}`;
 }
 
 export function uniquePhone(): string {
-  const tail = String(nextSeq()).padStart(7, '0').slice(-7);
-  return `399${tail}`;
+  const randMid = String(Math.floor(1000 + Math.random() * 8999));
+  const seqTail = String(nextSeq() % 1000).padStart(3, '0');
+  return `399${randMid}${seqTail}`;
 }
 
 export function uniqueIccid(): string {
@@ -500,9 +503,30 @@ export async function uploadInitialSupportInForm(page: Page, filePath: string) {
 /**
  * Busca un movimiento en /movements y retorna la tarjeta `app-movement-item` que coincida con el texto.
  */
+export async function openCreateMovementForm(page: Page) {
+  const form = page.locator('app-movement-create-form');
+  if (!(await form.isVisible().catch(() => false))) {
+    const toggleBtn = page.locator('#btn-toggle-create-movement');
+    if (await toggleBtn.isVisible().catch(() => false)) {
+      await toggleBtn.click();
+    }
+  }
+  await expect(form).toBeVisible({ timeout: 10000 });
+}
+
 export async function findMovementCard(page: Page, tab: 'PENDING' | 'HISTORY', searchKey: string, filterText?: string) {
-  const tabLabel = tab === 'PENDING' ? 'En Curso' : 'Histórico';
-  await page.locator('button').filter({ hasText: tabLabel }).first().click();
+  const cardsBtn = page.locator('button[title="Vista Tarjetas"]');
+  if (await cardsBtn.isVisible().catch(() => false)) {
+    await cardsBtn.click();
+    await page.waitForTimeout(200);
+  }
+  const tabId = tab === 'PENDING' ? '#tab-movements-pending' : '#tab-movements-history';
+  if (await page.locator(tabId).isVisible().catch(() => false)) {
+    await page.locator(tabId).click();
+  } else {
+    const tabLabel = tab === 'PENDING' ? 'En Curso' : 'Histórico';
+    await page.locator('button').filter({ hasText: tabLabel }).first().click();
+  }
   await page.waitForTimeout(300);
 
   const searchInput = page.locator('input[placeholder*="Buscar placa, sede, responsable"]').first();

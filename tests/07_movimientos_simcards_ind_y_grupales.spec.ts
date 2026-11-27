@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import {
+  openCreateMovementForm,
   loginAndCaptureApi,
   attachZeroToleranceGuard,
   ensureE2EWorld,
@@ -17,6 +18,7 @@ import {
 } from '../helpers/movements-e2e.helper';
 
 async function switchToSimTab(page: Page, simType: string) {
+  await openCreateMovementForm(page);
   await page.locator('button:has-text("Operaciones de SIM")').click();
   await page.waitForTimeout(250);
   await page.locator('app-movement-sim-section select').first().selectOption(simType);
@@ -92,6 +94,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // 1. SIM_TRASLADO Individual
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_TRASLADO');
     await addSimInTransferUI(page, simInd.numero);
     await expect(page.locator('app-movement-sim-section')).toContainText('1 SIM seleccionada');
@@ -110,6 +113,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // 2. SIM_TRASLADO Grupal (3 SIMs en UI + rechazo de sede mixta)
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_TRASLADO');
     await addSimInTransferUI(page, simG1.numero);
     await addSimInTransferUI(page, simG2.numero);
@@ -178,6 +182,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // Slot 1: Asignar s1
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_ASIGNACION');
     await selectDeviceInSimSection(page, activo.placa);
     const simSearch = page.locator('app-movement-sim-section input[placeholder*="Escriba número o ICCID"]');
@@ -189,6 +194,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // Slot 2: Asignar s2
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_ASIGNACION');
     await selectDeviceInSimSection(page, activo.placa);
     await simSearch.click();
@@ -199,6 +205,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // Slot 3: Intentar asignar s3 debe mostrar BLOQUEADO en UI y rechazar en API
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_ASIGNACION');
     await selectDeviceInSimSection(page, activo.placa);
     await expect(page.locator('app-movement-sim-section')).toContainText('BLOQUEADO: Este equipo ya tiene 2 SIMs asignadas');
@@ -234,6 +241,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // SIM_RETIRO_TOTAL con estados mixtos (s2 -> BODEGA, s3 -> BAJA)
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_RETIRO_TOTAL');
     await selectDeviceInSimSection(page, activo.placa);
 
@@ -253,6 +261,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // Re-asignar s1 y probar SIM_RETIRO individual hacia BAJA
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_ASIGNACION');
     await selectDeviceInSimSection(page, activo.placa);
     await simSearch.click();
@@ -262,6 +271,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
     await page.waitForTimeout(1000);
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_RETIRO');
     await selectDeviceInSimSection(page, activo.placa);
     const removeSimSelect = page.locator('app-movement-sim-section label:has-text("Seleccionar SIM a Retirar")').locator('..').locator('select');
@@ -306,6 +316,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
     await createSimApi(api, { locationId: world.bodegaA.id, operador: 'CLARO' });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_ASIGNACION');
     await selectDeviceInSimSection(page, activoEmpty.placa);
 
@@ -389,6 +400,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // Trasladar activoConSim de Bodega A -> Bodega B y verificar Partícula-Molécula
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('TRASLADO_REGIONAL');
     await addAssetInForm(page, activoConSim.placa);
     await expect(page.locator('app-movement-activo-section')).toContainText('1 SIM');
@@ -407,6 +419,7 @@ test.describe('SIM Cards — Movimientos Individuales, Grupales y Partícula-Mol
 
     // MOV-SIM-10a: Elegibilidad admiteSim (UI excluye activoNoSim en SIM_ASIGNACION y API lo rechaza)
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await switchToSimTab(page, 'SIM_ASIGNACION');
     const searchCel = page.locator('app-movement-sim-section input[placeholder*="Buscar Celular por Placa"]');
     await searchCel.click();

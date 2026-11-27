@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+  openCreateMovementForm,
   loginAndCaptureApi,
   attachZeroToleranceGuard,
   ensureE2EWorld,
@@ -37,6 +38,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
     });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('TRASLADO_REGIONAL');
     await addAssetInForm(page, activo.placa);
     await fillActivoDestinationAndResponsible(page, world.bodegaB.nombre, world.respBodegaB.nombre);
@@ -81,6 +83,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
     });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('ASIGNACION_OFICINA');
     await addAssetInForm(page, activo.placa);
     await fillActivoDestinationAndResponsible(page, world.oficinaC.nombre, world.respOficinaC.nombre);
@@ -110,6 +113,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
     });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('SALIDA_PRESTAMO');
     await addAssetInForm(page, activo.placa);
     await fillActivoDestinationAndResponsible(page, world.oficinaC.nombre, world.respOficinaC.nombre);
@@ -135,6 +139,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
 
     // Retorno de Préstamo (RETORNO_SOPORTE -> vuelve a DISPONIBLE en bodegaA)
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('RETORNO_SOPORTE');
     await addAssetInForm(page, activo.placa);
     await fillActivoDestinationAndResponsible(page, world.bodegaA.nombre, world.respBodegaA.nombre, world.areaA.nombre);
@@ -163,6 +168,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
     });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await addAssetInForm(page, activo.placa);
     await page.locator('app-movement-activo-section select').first().selectOption('ENVIO_PROVEEDOR');
     await fillActivoDestinationAndResponsible(page, world.proveedorD.nombre, world.respProveedorD.nombre);
@@ -186,6 +192,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
 
     // Retorno desde Proveedor: validar restricción de selector solo a RETORNO_PROVEEDOR
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await addAssetInForm(page, activo.placa);
     const typeSelect = page.locator('app-movement-activo-section select').first();
     const optionValues = await typeSelect.locator('option').evaluateAll((opts) =>
@@ -220,6 +227,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
     });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await addAssetInForm(page, activo.placa);
     await page.locator('app-movement-activo-section select').first().selectOption('TRASLADO_AREA');
     await fillActivoDestinationAndResponsible(
@@ -267,6 +275,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
     });
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('BAJA_ACTIVO');
     await addAssetInForm(page, activo.placa);
     await fillActivoDestinationAndResponsible(page, world.bodegaB.nombre, world.respBodegaB.nombre);
@@ -305,6 +314,7 @@ test.describe('Activos — Movimientos Individuales (Ciclo de Vida Completo)', (
     expect(assignRes.ok).toBeTruthy();
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openCreateMovementForm(page);
     await page.locator('app-movement-activo-section select').first().selectOption('HURTO_PERDIDA');
     await addAssetInForm(page, activo.placa);
 
