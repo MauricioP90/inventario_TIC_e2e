@@ -179,6 +179,24 @@ test.describe('Seguridad Avanzada — Multi-Rol Keycloak, Guards UI, Swagger, Ar
       const spec = await superSw.json();
       expect(spec.openapi).toBe('3.0.0');
 
+      // 1b. Emisión de sesión Swagger 1-clic: bloqueada para admin operativo, funcional y single-use para super_admin
+      const denyDocsSession = await request.post(`${API_BASE}/docs/session`, {
+        headers: { Authorization: `Bearer ${adminOpToken}` },
+      });
+      expect(denyDocsSession.status()).toBe(403);
+
+      await page.goto('/catalogs', { waitUntil: 'networkidle' });
+      const swaggerBtn = page.locator('#btn-open-swagger');
+      await expect(swaggerBtn).toBeVisible({ timeout: 8000 });
+      const [docsPage] = await Promise.all([
+        page.context().waitForEvent('page'),
+        swaggerBtn.click(),
+      ]);
+      await expect(docsPage).toHaveURL(/\/api\/docs\/$/, { timeout: 10000 });
+      await docsPage.waitForLoadState('networkidle');
+      await expect(docsPage.locator('text=Inventory System API').first()).toBeVisible({ timeout: 10000 });
+      await docsPage.close();
+
       // 2. Consultor no puede crear activos ni registrar movimientos y no ve precioCompra
       const denyActivo = await consultorApi.post('/activos', { placa: '9999-000001' });
       expect(denyActivo.status).toBe(403);
