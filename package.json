@@ -7,9 +7,15 @@
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "db:clean-e2e": "node scripts/cleanup-e2e-data.mjs"
   },
-  "keywords": ["e2e", "testing", "playwright", "inventory"],
+  "keywords": [
+    "e2e",
+    "testing",
+    "playwright",
+    "inventory"
+  ],
   "author": "Tecnologia",
   "license": "ISC",
   "devDependencies": {
