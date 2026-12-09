@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
+import * as fs from 'fs';
 import {
+  API_BASE,
   loginAndCaptureApi,
   attachZeroToleranceGuard,
   ensureE2EWorld,
@@ -204,10 +206,13 @@ test.describe('Telemetría GPS, Geocercas Haversine y Anti-Sabotaje (/telemetry 
     const pageSizeSelect = telemetriaTab.locator('select:has(option[value="25"])');
     await expect(pageSizeSelect).toBeVisible();
 
-    // Filtrar por placa de activoManual
-    const filterInput = telemetriaTab.locator('input[placeholder="Filtrar placa o sede..."]');
+    // Filtrar por placa de activoManual dentro de la Bandeja de Controversias (sin confundir con app-telemetry-fleet-table)
+    const controversiesSection = telemetriaTab.locator('div.bg-white').filter({
+      has: page.locator('h4:has-text("Bandeja de Controversias de Ubicación Detectadas")'),
+    }).first();
+    const filterInput = controversiesSection.locator('input[placeholder="Filtrar placa o sede..."]');
     await filterInput.fill(activoManual.placa);
-    const targetRow = telemetriaTab.locator('tbody tr').filter({ hasText: activoManual.placa }).first();
+    const targetRow = controversiesSection.locator('tbody tr').filter({ hasText: activoManual.placa }).first();
     await expect(targetRow).toBeVisible({ timeout: 8000 });
 
     // Abrir modal Resolver Controversia y cerrar la alerta
@@ -224,11 +229,232 @@ test.describe('Telemetría GPS, Geocercas Haversine y Anti-Sabotaje (/telemetry 
     await expect(resolveDialogHeading).toBeHidden({ timeout: 10000 });
 
     // Verificar que pasó a sub-tab Resueltas con nota de auditoría
-    await telemetriaTab.locator('#tab-controversies-history').click();
+    await controversiesSection.locator('#tab-controversies-history').click();
     await filterInput.fill(activoManual.placa);
-    const historyRow = telemetriaTab.locator('tbody tr').filter({ hasText: activoManual.placa }).first();
+    const historyRow = controversiesSection.locator('tbody tr').filter({ hasText: activoManual.placa }).first();
     await expect(historyRow).toBeVisible({ timeout: 8000 });
     await expect(historyRow).toContainText('Regularizado en prueba E2E TEL-05');
+
+    guard.assertClean();
+  });
+
+  test('TEL-06: Compactación CONFORME (ADR-009), historial scrollable, badge de controversia resuelta y descarga CSV en /products', async ({ page }) => {
+    const guard = attachZeroToleranceGuard(page);
+
+    await api.put(`/activos/types/${world.tipoSim.id}`, {
+      admiteTelemetria: true,
+      admiteSim: true,
+      estado: 'ACTIVO',
+    });
+
+    const activo = await createActivoApi(api, {
+      tipoActivoId: world.tipoSim.id,
+      locationId: world.bodegaA.id,
+      responsibleId: world.respBodegaA.id,
+      areaId: world.areaA.id,
+    });
+
+    // 1. Dos latidos CONFORME consecutivos en misma sede -> compactan en una sola fila (ADR-009)
+    const hb1 = await api.post('/telemetry/heartbeat', {
+      placa: activo.placa,
+      latitud: 4.60971,
+      longitud: -74.08175,
+      ipAddress: '10.10.30.1',
+      bateriaNivel: 52,
+      redTipo: 'WIFI',
+    });
+    expect(hb1.ok).toBeTruthy();
+
+    const hb2 = await api.post('/telemetry/heartbeat', {
+      placa: activo.placa,
+      latitud: 4.60975,
+      longitud: -74.08171,
+      ipAddress: '10.10.30.2',
+      bateriaNivel: 91,
+      redTipo: 'CELULAR',
+    });
+    expect(hb2.ok).toBeTruthy();
+
+    const afterCompact = await api.get<any[]>(`/telemetry/activos/${activo.id}?limit=200`);
+    expect(afterCompact.ok).toBeTruthy();
+    expect(afterCompact.data.length).toBe(1);
+    expect(afterCompact.data[0].bateriaNivel).toBe(91);
+    expect(afterCompact.data[0].redTipo).toBe('CELULAR');
+
+    // 2. Generar transiciones múltiples (7 eventos en historial) y cerrar manualmente la última controversia
+    for (let i = 0; i < 3; i++) {
+      const c = await api.post('/telemetry/heartbeat', {
+        placa: activo.placa,
+        latitud: 4.142 + i * 0.001,
+        longitud: -73.6266,
+        ipAddress: `190.14.30.${10 + i}`,
+        bateriaNivel: 80 - i * 5,
+      });
+      expect(c.data.status).toBe('CONTROVERSIA_UBICACION');
+
+      const r = await api.post('/telemetry/heartbeat', {
+        placa: activo.placa,
+        latitud: 4.60971,
+        longitud: -74.08175,
+        ipAddress: `10.10.30.${20 + i}`,
+        bateriaNivel: 95,
+      });
+      expect(r.data.status).toBe('CONFORME');
+    }
+
+    const lastControversy = await api.post('/telemetry/heartbeat', {
+      placa: activo.placa,
+      latitud: 4.142,
+      longitud: -73.6266,
+      ipAddress: '190.14.30.99',
+      bateriaNivel: 66,
+    });
+    expect(lastControversy.data.status).toBe('CONTROVERSIA_UBICACION');
+
+    const resolveRes = await api.patch(`/telemetry/controversies/${lastControversy.data.id}/resolve`, {
+      resolutionStatus: 'RESUELTA',
+      resolutionType: 'TRASLADO_REGULARIZADO',
+      resolutionNotes: 'Cierre auditado E2E TEL-06',
+      applyToAllOpenForActivo: true,
+    });
+    expect(resolveRes.ok).toBeTruthy();
+
+    // 3. Navegar a /products, expandir ficha y verificar historial compacto + badge resuelto + descarga CSV
+    await page.goto('/products', { waitUntil: 'networkidle' });
+    const searchInput = page.locator('input[placeholder="Buscar por placa, serial, modelo..."]');
+    await expect(searchInput).toBeVisible({ timeout: 10000 });
+    await searchInput.fill(activo.placa);
+    await page.waitForTimeout(450);
+
+    const rowPlaca = page.locator(`tbody tr span:has-text("${activo.placa}")`).first();
+    await expect(rowPlaca).toBeVisible({ timeout: 10000 });
+    await rowPlaca.click();
+
+    const telPanel = page.locator('app-activo-telemetry-panel');
+    await expect(telPanel).toBeVisible({ timeout: 10000 });
+    await expect(telPanel.locator('text=Controversia Resuelta')).toBeVisible({ timeout: 10000 });
+    await expect(telPanel.locator('text=/Historial Reciente de Arranques \\(8 registros/')).toBeVisible();
+
+    const scrollBox = telPanel.locator('div.max-h-52.overflow-y-auto');
+    await expect(scrollBox).toBeVisible();
+    await expect(scrollBox.locator('tbody tr')).toHaveCount(8);
+
+    // Descargar CSV de auditoría y validar archivo generado
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      telPanel.locator('button:has-text("Descargar Auditoría (CSV)")').click(),
+    ]);
+    expect(download.suggestedFilename()).toContain(`auditoria_telemetria_${activo.placa}_`);
+    const filePath = await download.path();
+    expect(filePath).toBeTruthy();
+    const csvText = fs.readFileSync(filePath!, 'utf8');
+    expect(csvText).toContain('Placa,Fecha_Hora_ISO,Estado');
+    expect(csvText).toContain(activo.placa);
+    expect(csvText).toContain('Cierre auditado E2E TEL-06');
+
+    guard.assertClean();
+  });
+
+  test('TEL-07: Enrolamiento QR M2M (dtv1.), tabla centralizada de flota, anti-suplantación 403 y revocación 401', async ({ page, request }) => {
+    const guard = attachZeroToleranceGuard(page);
+
+    await api.put(`/activos/types/${world.tipoSim.id}`, {
+      admiteTelemetria: true,
+      admiteSim: true,
+      estado: 'ACTIVO',
+    });
+
+    const activo = await createActivoApi(api, {
+      tipoActivoId: world.tipoSim.id,
+      locationId: world.bodegaA.id,
+      responsibleId: world.respBodegaA.id,
+      areaId: world.areaA.id,
+    });
+
+    // 1. Abrir tabla centralizada de flota en /catalogs -> #tab-telemetria
+    await page.locator('#tab-telemetria').click();
+    const fleetTable = page.locator('app-telemetry-fleet-table');
+    await expect(fleetTable).toBeVisible({ timeout: 10000 });
+    await expect(fleetTable.locator('text=Flota Monitoreada y Enrolamiento Rápido (ADR-010)')).toBeVisible();
+
+    const fleetSearch = fleetTable.locator('input[placeholder="Buscar placa, serial, marca o modelo..."]');
+    await fleetSearch.fill(activo.placa);
+    const fleetRow = fleetTable.locator('tbody tr').filter({ hasText: activo.placa }).first();
+    await expect(fleetRow).toBeVisible({ timeout: 10000 });
+    await expect(fleetRow).toContainText('Sin enrolar');
+
+    // 2. Generar Ticket QR desde modal en 1 clic
+    await fleetRow.locator('button:has-text("Enrolar QR")').click();
+    const enrollModal = page.locator('app-telemetry-enroll-modal');
+    const modalHeading = enrollModal.locator(`h3:has-text("Enrolamiento M2M de Telemetría (${activo.placa})")`);
+    await expect(modalHeading).toBeVisible({ timeout: 8000 });
+    await expect(enrollModal.locator('img[alt="Código QR de Enrolamiento"]')).toBeVisible({ timeout: 10000 });
+    const shortCodeText = (await enrollModal.locator('code').filter({ hasText: /ENR-/ }).first().innerText()).trim();
+    expect(shortCodeText).toMatch(/^ENR-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    await expect(enrollModal.locator('text=/Expira en \\d{2}:\\d{2}/')).toBeVisible();
+
+    await enrollModal.locator('button:has-text("✕")').click();
+    await expect(modalHeading).toBeHidden({ timeout: 5000 });
+
+    // 3. Canjear ticket como dispositivo Android (sin Bearer JWT) + validar Single-Use 410
+    const redeemRes = await request.post(`${API_BASE}/telemetry/devices/enroll`, {
+      data: {
+        placa: activo.placa,
+        enrollmentCode: shortCodeText,
+        deviceFingerprint: 'e2e-tablet-android-qa',
+      },
+    });
+    expect(redeemRes.status()).toBe(201);
+    const redeemBody = await redeemRes.json();
+    expect(redeemBody.placa).toBe(activo.placa);
+    expect(String(redeemBody.deviceToken)).toMatch(/^dtv1\./);
+
+    const replayRes = await request.post(`${API_BASE}/telemetry/devices/enroll`, {
+      data: {
+        placa: activo.placa,
+        enrollmentCode: shortCodeText,
+      },
+    });
+    expect(replayRes.status()).toBe(410);
+
+    // 4. Reportar heartbeat con token individual dtv1. y validar anti-suplantación 403
+    const validBeat = await request.post(`${API_BASE}/telemetry/heartbeat`, {
+      headers: { 'X-Device-Api-Key': redeemBody.deviceToken },
+      data: {
+        placa: activo.placa,
+        latitud: 4.60971,
+        longitud: -74.08175,
+      },
+    });
+    expect(validBeat.status()).toBe(201);
+
+    const spoofBeat = await request.post(`${API_BASE}/telemetry/heartbeat`, {
+      headers: { 'X-Device-Api-Key': redeemBody.deviceToken },
+      data: {
+        placa: '9999-000000',
+        latitud: 4.60971,
+        longitud: -74.08175,
+      },
+    });
+    expect(spoofBeat.status()).toBe(403);
+
+    // 5. Verificar badge ACTIVO en tabla de flota, revocar en 1 clic y comprobar 401 inmediato
+    await fleetTable.locator('button:has-text("Actualizar")').click();
+    await expect(fleetRow).toContainText('ACTIVO', { timeout: 10000 });
+    await expect(fleetRow).toContainText(redeemBody.tokenPrefix);
+
+    await fleetRow.locator('button:has-text("Revocar")').click();
+    await expect(fleetRow).toContainText('REVOCADO', { timeout: 10000 });
+
+    const revokedBeat = await request.post(`${API_BASE}/telemetry/heartbeat`, {
+      headers: { 'X-Device-Api-Key': redeemBody.deviceToken },
+      data: {
+        placa: activo.placa,
+        latitud: 4.60971,
+        longitud: -74.08175,
+      },
+    });
+    expect(revokedBeat.status()).toBe(401);
 
     guard.assertClean();
   });

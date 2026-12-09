@@ -2,7 +2,9 @@ import { test, expect, APIRequestContext, Browser } from '@playwright/test';
 import {
   API_BASE,
   attachZeroToleranceGuard,
+  createActivoApi,
   createApiClient,
+  ensureE2EWorld,
   loginAndCaptureApi,
 } from '../helpers/movements-e2e.helper';
 
@@ -143,6 +145,7 @@ test.describe('Seguridad Avanzada — Multi-Rol Keycloak, Guards UI, Swagger, Ar
     const adminToken = await getKeycloakAdminToken(request);
     await ensureKeycloakUserWithRole(request, adminToken, 'e2e_admin_op', 'E2ePass123!', 'admin');
     await ensureKeycloakUserWithRole(request, adminToken, 'e2e_coordinador', 'E2ePass123!', 'coordinador');
+    await ensureKeycloakUserWithRole(request, adminToken, 'e2e_tecnico', 'E2ePass123!', 'tecnico');
     await ensureKeycloakUserWithRole(request, adminToken, 'e2e_auxiliar', 'E2ePass123!', 'auxiliar_inventario');
     await ensureKeycloakUserWithRole(request, adminToken, 'e2e_consultor', 'E2ePass123!', 'consultor');
   });
@@ -332,6 +335,72 @@ test.describe('Seguridad Avanzada — Multi-Rol Keycloak, Guards UI, Swagger, Ar
     const body = await blocked.json();
     expect(body.statusCode).toBe(429);
     expect(body.retryAfterSeconds).toBeGreaterThan(0);
+
+    guard.assertClean();
+  });
+
+  test('RBAC-TEL-01: Permiso granular telemetry:enroll (Opción B) en API y UI para tecnico vs coordinador', async ({ page, request, browser }) => {
+    const guard = attachZeroToleranceGuard(page, false);
+    const superApi = await loginAndCaptureApi(page, '/catalogs');
+    const world = await ensureE2EWorld(superApi);
+
+    await superApi.put(`/activos/types/${world.tipoSim.id}`, {
+      admiteTelemetria: true,
+      admiteSim: true,
+      estado: 'ACTIVO',
+    });
+
+    const activo = await createActivoApi(superApi, {
+      tipoActivoId: world.tipoSim.id,
+      locationId: world.bodegaA.id,
+      responsibleId: world.respBodegaA.id,
+      areaId: world.areaA.id,
+    });
+
+    // 1. Verificar API directa: coordinador recibe 403, tecnico recibe 201
+    const coordToken = await getRealmToken(request, 'e2e_coordinador', 'E2ePass123!');
+    const tecnicoToken = await getRealmToken(request, 'e2e_tecnico', 'E2ePass123!');
+
+    const coordRes = await request.post(`${API_BASE}/telemetry/devices/${activo.id}/enrollment-ticket`, {
+      headers: { Authorization: `Bearer ${coordToken}` },
+      data: {},
+    });
+    expect(coordRes.status()).toBe(403);
+
+    const tecnicoRes = await request.post(`${API_BASE}/telemetry/devices/${activo.id}/enrollment-ticket`, {
+      headers: { Authorization: `Bearer ${tecnicoToken}` },
+      data: {},
+    });
+    expect(tecnicoRes.status()).toBe(201);
+
+    // 2. Verificar UI en /products: coordinador NO ve botón Enrolar; tecnico SÍ lo ve
+    const coordSession = await loginIsolatedBrowser(browser, '/products', 'e2e_coordinador', 'E2ePass123!');
+    try {
+      const search = coordSession.page.locator('input[placeholder="Buscar por placa, serial, modelo..."]');
+      await expect(search).toBeVisible({ timeout: 10000 });
+      await search.fill(activo.placa);
+      await coordSession.page.waitForTimeout(450);
+      await coordSession.page.locator(`tbody tr span:has-text("${activo.placa}")`).first().click();
+      const panel = coordSession.page.locator('app-activo-telemetry-panel');
+      await expect(panel).toBeVisible({ timeout: 10000 });
+      await expect(panel.locator('button:has-text("Enrolar")')).toHaveCount(0);
+    } finally {
+      await coordSession.ctx.close();
+    }
+
+    const tecSession = await loginIsolatedBrowser(browser, '/products', 'e2e_tecnico', 'E2ePass123!');
+    try {
+      const search = tecSession.page.locator('input[placeholder="Buscar por placa, serial, modelo..."]');
+      await expect(search).toBeVisible({ timeout: 10000 });
+      await search.fill(activo.placa);
+      await tecSession.page.waitForTimeout(450);
+      await tecSession.page.locator(`tbody tr span:has-text("${activo.placa}")`).first().click();
+      const panel = tecSession.page.locator('app-activo-telemetry-panel');
+      await expect(panel).toBeVisible({ timeout: 10000 });
+      await expect(panel.locator('button:has-text("Enrolar")')).toBeVisible();
+    } finally {
+      await tecSession.ctx.close();
+    }
 
     guard.assertClean();
   });
