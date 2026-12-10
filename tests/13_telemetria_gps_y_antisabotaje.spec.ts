@@ -375,7 +375,7 @@ test.describe('Telemetría GPS, Geocercas Haversine y Anti-Sabotaje (/telemetry 
     await page.locator('#tab-telemetria').click();
     const fleetTable = page.locator('app-telemetry-fleet-table');
     await expect(fleetTable).toBeVisible({ timeout: 10000 });
-    await expect(fleetTable.locator('text=Flota Monitoreada y Enrolamiento Rápido (ADR-010)')).toBeVisible();
+    await expect(fleetTable.locator('text=Monitoreo y enrolamiento rápido')).toBeVisible();
 
     const fleetSearch = fleetTable.locator('input[placeholder="Buscar placa, serial, marca o modelo..."]');
     await fleetSearch.fill(activo.placa);
