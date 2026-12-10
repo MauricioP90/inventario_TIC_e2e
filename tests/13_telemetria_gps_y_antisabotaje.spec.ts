@@ -458,5 +458,77 @@ test.describe('Telemetría GPS, Geocercas Haversine y Anti-Sabotaje (/telemetry 
 
     guard.assertClean();
   });
+
+  test('TEL-08: Desvinculación sincronizada desde el móvil (ADR-011: DISPOSITIVO_DESVINCULADO + POST /devices/unenroll)', async ({ page, request }) => {
+    const guard = attachZeroToleranceGuard(page);
+
+    await api.put(`/activos/types/${world.tipoSim.id}`, {
+      admiteTelemetria: true,
+      admiteSim: true,
+      estado: 'ACTIVO',
+    });
+
+    const activo = await createActivoApi(api, {
+      tipoActivoId: world.tipoSim.id,
+      locationId: world.bodegaA.id,
+      responsibleId: world.respBodegaA.id,
+      areaId: world.areaA.id,
+    });
+
+    // 1. Emitir y canjear ticket para simular un dispositivo enrolado con token dtv1.
+    const ticketRes = await api.post(`/telemetry/devices/${activo.id}/enrollment-ticket`, {});
+    expect(ticketRes.status).toBe(201);
+
+    const enrollRes = await request.post(`${API_BASE}/telemetry/devices/enroll`, {
+      data: {
+        placa: activo.placa,
+        enrollmentCode: ticketRes.data.enrollmentCode,
+        deviceFingerprint: 'xiaomi-m2006-e2e',
+      },
+    });
+    expect(enrollRes.status()).toBe(201);
+    const { deviceToken } = await enrollRes.json();
+
+    // 2. Simular botón "Desvincular este dispositivo" en móvil: latido DISPOSITIVO_DESVINCULADO + POST /devices/unenroll
+    const unenrollBeat = await request.post(`${API_BASE}/telemetry/heartbeat`, {
+      headers: { 'X-Device-Api-Key': deviceToken },
+      data: {
+        placa: activo.placa,
+        latitud: 4.60971,
+        longitud: -74.08175,
+        tamperingAlert: 'DISPOSITIVO_DESVINCULADO',
+      },
+    });
+    expect(unenrollBeat.status()).toBe(201);
+    const beatBody = await unenrollBeat.json();
+    expect(beatBody.status).toBe('CONTROVERSIA_UBICACION');
+    expect(beatBody.observaciones).toContain('DISPOSITIVO DESVINCULADO MANUALMENTE');
+
+    const unenrollRes = await request.post(`${API_BASE}/telemetry/devices/unenroll`, {
+      headers: { 'X-Device-Api-Key': deviceToken },
+      data: { reason: 'DESVINCULADO_DESDE_MOVIL' },
+    });
+    expect(unenrollRes.status()).toBe(200);
+
+    // 3. Verificar en tabla centralizada de flota que el token figura REVOCADO y motivo DESVINCULADO_DESDE_MOVIL
+    await page.locator('#tab-telemetria').click();
+    const fleetTable = page.locator('app-telemetry-fleet-table');
+    await fleetTable.locator('button:has-text("Actualizar")').click();
+    const fleetSearch = fleetTable.locator('input[placeholder="Buscar placa, serial, marca o modelo..."]');
+    await fleetSearch.fill(activo.placa);
+    const fleetRow = fleetTable.locator('tbody tr').filter({ hasText: activo.placa }).first();
+    await expect(fleetRow).toBeVisible({ timeout: 10000 });
+    await expect(fleetRow).toContainText('REVOCADO');
+    await expect(fleetRow).toContainText('DESVINCULADO_DESDE_MOVIL');
+
+    // 4. Confirmar que el token revocado ya no puede reportar más latidos (401 Unauthorized)
+    const blockedAfterUnenroll = await request.post(`${API_BASE}/telemetry/heartbeat`, {
+      headers: { 'X-Device-Api-Key': deviceToken },
+      data: { placa: activo.placa, latitud: 4.60971, longitud: -74.08175 },
+    });
+    expect(blockedAfterUnenroll.status()).toBe(401);
+
+    guard.assertClean();
+  });
 });
 
